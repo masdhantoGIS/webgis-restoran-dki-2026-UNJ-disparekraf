@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard WebGIS Survei Usaha Restoran DKI Jakarta 2026</title>
+
+  <!-- Leaflet & MarkerCluster CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+
+  <style>
+    :root {
+      --primary: #0f172a;
+      --accent: #e11d48;
+      --accent-hover: #be123c;
+      --bg-panel: #ffffff;
+      --border: #e2e8f0;
+      --text-main: #1e293b;
+      --text-muted: #64748b;
+    }
+
+    * { box-sizing: border-box; }
+    body, html {
+      margin: 0; padding: 0; height: 100%; width: 100%;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      color: var(--text-main); overflow: hidden;
+    }
+
+    #app { display: flex; height: 100vh; width: 100vw; position: relative; }
+
+    /* Sidebar Dashboard */
+    #sidebar {
+      width: 390px; max-width: 90vw; height: 100%;
+      background: var(--bg-panel);
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column;
+      z-index: 1001; transition: margin-left 0.3s ease;
+      box-shadow: 4px 0 16px rgba(0, 0, 0, 0.08);
+    }
+    #sidebar.collapsed { margin-left: -390px; }
+
+    .sidebar-header {
+      background: var(--primary); color: #fff;
+      padding: 16px 18px;
+    }
+    .sidebar-header h1 {
+      margin: 0; font-size: 16px; font-weight: 700; line-height: 1.3;
+    }
+    .sidebar-header p {
+      margin: 4px 0 0; font-size: 12px; color: #94a3b8;
+    }
+
+    .sidebar-body {
+      flex: 1; overflow-y: auto; padding: 14px 16px 24px;
+    }
+
+    /* Toggle Sidebar Button */
+    #toggle-sidebar {
+      position: absolute; top: 14px; left: 402px; z-index: 1002;
+      background: #fff; border: 1px solid #cbd5e1;
+      border-radius: 8px; padding: 8px 12px;
+      font-size: 13px; font-weight: 600; color: var(--primary);
+      cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+      transition: left 0.3s ease, background 0.2s;
+    }
+    #toggle-sidebar:hover { background: #f8fafc; }
+    #sidebar.collapsed + #toggle-sidebar { left: 54px; }
+
+    /* KPI Cards */
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr);
+      gap: 8px; margin-bottom: 14px;
+    }
+    .kpi-card {
+      background: #f8fafc; border: 1px solid var(--border);
+      border-radius: 8px; padding: 10px 8px; text-align: center;
+    }
+    .kpi-value {
+      font-size: 18px; font-weight: 800; color: var(--accent);
+    }
+    .kpi-label {
+      font-size: 11px; color: var(--text-muted); margin-top: 2px;
+    }
+
+    /* Search & Filter */
+    .control-group { margin-bottom: 10px; position: relative; }
+    .control-group label {
+      display: block; font-size: 11px; font-weight: 700;
+      text-transform: uppercase; color: var(--text-muted); margin-bottom: 4px;
+    }
+    .control-input, .control-select {
+      width: 100%; padding: 8px 10px; font-size: 13px;
+      border: 1px solid #cbd5e1; border-radius: 6px; outline: none;
+      background: #fff;
+    }
+    .control-input:focus, .control-select:focus { border-color: var(--accent); }
+
+    #search-results {
+      position: absolute; top: 100%; left: 0; right: 0;
+      background: #fff; border: 1px solid #cbd5e1; border-top: none;
+      border-radius: 0 0 6px 6px; max-height: 200px; overflow-y: auto;
+      z-index: 1010; box-shadow: 0 8px 16px rgba(0,0,0,0.12);
+      display: none;
+    }
+    .search-item {
+      padding: 8px 10px; border-bottom: 1px solid #f1f5f9;
+      cursor: pointer; font-size: 12px;
+    }
+    .search-item:hover { background: #fef2f2; }
+    .search-item strong { display: block; color: var(--primary); }
+    .search-item span { color: var(--text-muted); font-size: 11px; }
+
+    .btn-row {
+      display: flex; gap: 8px; margin-bottom: 16px;
+    }
+    .btn {
+      flex: 1; padding: 8px 10px; font-size: 12px; font-weight: 600;
+      border-radius: 6px; border: none; cursor: pointer; transition: 0.2s;
+    }
+    .btn-reset { background: #e2e8f0; color: #334155; }
+    .btn-reset:hover { background: #cbd5e1; }
+    .btn-export { background: var(--primary); color: #fff; }
+    .btn-export:hover { background: #1e293b; }
+
+    /* Chart Cards */
+    .chart-card {
+      background: #fff; border: 1px solid var(--border);
+      border-radius: 8px; padding: 12px; margin-bottom: 14px;
+    }
+    .chart-title {
+      font-size: 13px; font-weight: 700; margin: 0 0 4px; color: var(--primary);
+    }
+    .chart-sub {
+      font-size: 11px; color: var(--text-muted); margin: 0 0 10px;
+    }
+    .chart-wrapper { position: relative; height: 210px; width: 100%; }
+    .chart-wrapper-sm { position: relative; height: 185px; width: 100%; }
+
+    /* Map */
+    #map { flex: 1; height: 100%; z-index: 1; }
+
+    /* Custom MarkerCluster Color */
+    .marker-cluster-small, .marker-cluster-medium, .marker-cluster-large {
+      background-color: rgba(225, 29, 72, 0.25);
+    }
+    .marker-cluster-small div, .marker-cluster-medium div, .marker-cluster-large div {
+      background-color: rgba(225, 29, 72, 0.88);
+      color: #fff; font-weight: 700;
+    }
+
+    /* Popup Styling */
+    .popup-container {
+      max-height: 360px; overflow-y: auto; width: 320px; padding-right: 6px;
+    }
+    .popup-header {
+      background: var(--primary); color: #fff;
+      padding: 8px 10px; border-radius: 6px; margin-bottom: 8px;
+    }
+    .popup-header h3 { margin: 0; font-size: 14px; }
+    .popup-header span { font-size: 11px; color: #cbd5e1; }
+    .popup-item {
+      margin-bottom: 9px; border-bottom: 1px solid #f1f5f9; padding-bottom: 6px;
+    }
+    .popup-question {
+      font-weight: 700; font-size: 11.5px; color: #1e3a8a; margin-bottom: 2px;
+    }
+    .popup-answer {
+      font-size: 12.5px; color: #1f2937; white-space: pre-wrap; line-height: 1.4;
+    }
+    .popup-photos {
+      display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px;
+    }
+    .popup-photos img {
+      width: 100% !important; border-radius: 6px;
+      border: 1px solid #cbd5e1; cursor: zoom-in;
+      transition: transform 0.15s;
+    }
+    .popup-photos img:hover { opacity: 0.92; }
+
+    /* Lightbox Modal */
+    #lightbox {
+      display: none; position: fixed; inset: 0;
+      background: rgba(15, 23, 42, 0.9); z-index: 9999;
+      align-items: center; justify-content: center; flex-direction: column;
+      padding: 20px;
+    }
+    #lightbox.active { display: flex; }
+    #lightbox img {
+      max-width: 92vw; max-height: 85vh;
+      border-radius: 8px; box-shadow: 0 12px 32px rgba(0,0,0,0.5);
+    }
+    #lightbox-close {
+      margin-top: 12px; background: #fff; color: var(--primary);
+      border: none; padding: 8px 18px; border-radius: 20px;
+      font-weight: 700; cursor: pointer; font-size: 13px;
+    }
+
+    @media (max-width: 640px) {
+      #sidebar { position: absolute; left: 0; top: 0; bottom: 0; }
+      #toggle-sidebar { left: 14px; top: auto; bottom: 24px; }
+      #sidebar.collapsed + #toggle-sidebar { left: 14px; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="app">
+  <!-- Sidebar Dashboard -->
+  <aside id="sidebar">
+    <div class="sidebar-header">
+      <h1>WebGIS Survei Restoran DKI Jakarta</h1>
+      <p>Monitoring Sebaran & Profil Usaha Pariwisata 2026</p>
+    </div>
+
+    <div class="sidebar-body">
+      <!-- KPI Summary -->
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-value" id="kpi-total">0</div>
+          <div class="kpi-label">Titik Restoran</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-value" id="kpi-foto">0</div>
+          <div class="kpi-label">Total Foto</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-value" id="kpi-halal">0</div>
+          <div class="kpi-label">Sertifikat Halal</div>
+        </div>
+      </div>
+
+      <!-- Search Box -->
+      <div class="control-group">
+        <label for="search-input">Cari Nama Usaha / Alamat</label>
+        <input type="text" id="search-input" class="control-input" placeholder="Ketik nama restoran atau jalan..." autocomplete="off" />
+        <div id="search-results"></div>
+      </div>
+
+      <!-- Filter Kota -->
+      <div class="control-group">
+        <label for="filter-kota">Filter Kota Administrasi</label>
+        <select id="filter-kota" class="control-select">
+          <option value="ALL">Semua Kota Administrasi</option>
+        </select>
+      </div>
+
+      <!-- Filter Klasifikasi -->
+      <div class="control-group">
+        <label for="filter-kelas">Filter Klasifikasi Restoran</label>
+        <select id="filter-kelas" class="control-select">
+          <option value="ALL">Semua Klasifikasi</option>
+        </select>
+      </div>
+
+      <div class="btn-row">
+        <button class="btn btn-reset" id="btn-reset">Reset Filter</button>
+        <button class="btn btn-export" id="btn-export">Download CSV</button>
+      </div>
+
+      <!-- Chart 1: Sebaran per Kota -->
+      <div class="chart-card">
+        <h3 class="chart-title">Jumlah Restoran per Kota Administrasi</h3>
+        <p class="chart-sub">Klik batang kota untuk memfilter & zoom peta</p>
+        <div class="chart-wrapper">
+          <canvas id="chart-kota"></canvas>
+        </div>
+      </div>
+
+      <!-- Chart 2: Klasifikasi Restoran -->
+      <div class="chart-card">
+        <h3 class="chart-title">Proporsi Klasifikasi Restoran</h3>
+        <p class="chart-sub">Distribusi kelas usaha hasil survei lapangan</p>
+        <div class="chart-wrapper-sm">
+          <canvas id="chart-kelas"></canvas>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Tombol Buka/Tutup Sidebar -->
+  <button id="toggle-sidebar" title="Buka/Tutup Panel Dashboard">☰ Dashboard</button>
+
+  <!-- Area Peta -->
+  <div id="map"></div>
+</div>
+
+<!-- Lightbox Zoom Foto -->
+<div id="lightbox" onclick="closeLightbox()">
+  <img id="lightbox-img" src="" alt="Preview Foto Survei" />
+  <button id="lightbox-close">Tutup Foto (ESC)</button>
+</div>
+
+<!-- Scripts: Leaflet, MarkerCluster, Chart.js -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+<script>
+  // 1. Inisialisasi Peta & Basemaps
+  const map = L.map('map', { zoomControl: false }).setView([-6.2088, 106.8456], 11);
+  L.control.zoom({ position: 'topright' }).addTo(map);
+
+  const googleHybrid = L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
+    attribution: '&copy; Google Maps', maxZoom: 20
+  }).addTo(map);
+
+  const googleStreets = L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', {
+    attribution: '&copy; Google Maps', maxZoom: 20
+  });
+
+  const osmStandard = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; OpenStreetMap', maxZoom: 19
+  });
+
+  L.control.layers({
+    "Google Hybrid": googleHybrid,
+    "Google Streets": googleStreets,
+    "OpenStreetMap": osmStandard
+  }, null, { position: 'topright' }).addTo(map);
+
+  // 2. State Global
+  let allFeatures = [];
+  let filteredFeatures = [];
+  let markerLayersMap = new Map();
+  let clusterGroup = L.markerClusterGroup({
+    chunkedLoading: true,
+    maxClusterRadius: 45,
+    spiderfyOnMaxZoom: true
+  });
+  map.addLayer(clusterGroup);
+
+  let chartKotaInstance = null;
+  let chartKelasInstance = null;
+
+  // Helper: Cari nilai property berdasarkan potongan nama key (tahan variasi alias)
+  function getPropByKeywords(props, keywords) {
+    const keys = Object.keys(props);
+    for (const kw of keywords) {
+      const found = keys.find(k => k.toLowerCase().includes(kw.toLowerCase()));
+      if (found && props[found] !== null && props[found] !== "") {
+        return String(props[found]).trim();
+      }
+    }
+    return "";
+  }
+
+  // Lightbox Functions
+  function openLightbox(src) {
+    document.getElementById('lightbox-img').src = src;
+    document.getElementById('lightbox').classList.add('active');
+  }
+  function closeLightbox() {
+    document.getElementById('lightbox').classList.remove('active');
+  }
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeLightbox(); });
+
+  // Delegasi klik pada gambar di dalam pop-up untuk membuka Lightbox
+  document.addEventListener('click', e => {
+    if (e.target && e.target.closest('.popup-photos img')) {
+      openLightbox(e.target.src);
+    }
+  });
+
+  // Toggle Sidebar
+  document.getElementById('toggle-sidebar').addEventListener('click', () => {
+    document.getElementById('sidebar').classList.toggle('collapsed');
+    setTimeout(() => map.invalidateSize(), 320);
+  });
+
+  // 3. Load GeoJSON
+  fetch('data/data_survey.geojson')
+    .then(res => res.json())
+    .then(data => {
+      allFeatures = data.features || [];
+      populateFilterDropdowns(allFeatures);
+      applyFilters();
+    })
+    .catch(err => {
+      console.error("Gagal memuat GeoJSON:", err);
+      alert("Gagal memuat data/data_survey.geojson. Pastikan file tersedia.");
+    });
+
+  // Isi opsi dropdown filter otomatis dari data
+  function populateFilterDropdowns(features) {
+    const kotaSet = new Set();
+    const kelasSet = new Set();
+
+    features.forEach(f => {
+      const kota = getPropByKeywords(f.properties, ['kota administrasi', 'kota_admin']);
+      const kelas = getPropByKeywords(f.properties, ['klasifikasi restoran', 'klasifikasi_restoran']);
+      if (kota) kotaSet.add(kota);
+      if (kelas) kelasSet.add(kelas);
+    });
+
+    const selectKota = document.getElementById('filter-kota');
+    Array.from(kotaSet).sort().forEach(k => {
+      const opt = document.createElement('option');
+      opt.value = k; opt.textContent = k;
+      selectKota.appendChild(opt);
+    });
+
+    const selectKelas = document.getElementById('filter-kelas');
+    Array.from(kelasSet).sort().forEach(k => {
+      const opt = document.createElement('option');
+      opt.value = k; opt.textContent = k;
+      selectKelas.appendChild(opt);
+    });
+  }
+
+  // 4. Filter & Render Ulang Peta + Grafik
+  function applyFilters(zoomToFiltered = false) {
+    const selectedKota = document.getElementById('filter-kota').value;
+    const selectedKelas = document.getElementById('filter-kelas').value;
+
+    filteredFeatures = allFeatures.filter(f => {
+      const kota = getPropByKeywords(f.properties, ['kota administrasi', 'kota_admin']);
+      const kelas = getPropByKeywords(f.properties, ['klasifikasi restoran', 'klasifikasi_restoran']);
+      const matchKota = (selectedKota === 'ALL') || (kota === selectedKota);
+      const matchKelas = (selectedKelas === 'ALL') || (kelas === selectedKelas);
+      return matchKota && matchKelas;
+    });
+
+    renderMarkers(filteredFeatures, zoomToFiltered);
+    updateKPIs(filteredFeatures);
+    updateCharts(filteredFeatures);
+  }
+
+  function buildPopupHTML(props) {
+    const namaUsaha = getPropByKeywords(props, ['nama usaha', 'merek', 'nama_usaha']) || 'Usaha Restoran';
+    const kota = getPropByKeywords(props, ['kota administrasi', 'kota_admin']);
+
+    let html = `<div class="popup-container">
+      <div class="popup-header">
+        <h3>${namaUsaha}</h3>
+        ${kota ? `<span>${kota}</span>` : ''}
+      </div>`;
+
+    // Render Foto (1-3 foto dari galeri_html atau foto_1..3 atau path_foto)
+    if (props.galeri_html) {
+      html += `<div class="popup-photos">${props.galeri_html}</div>`;
+    } else {
+      const fotoList = [props.foto_1, props.foto_2, props.foto_3, props.path_foto].filter(Boolean);
+      if (fotoList.length > 0) {
+        html += `<div class="popup-photos">` +
+          fotoList.map(src => `<img src="${src}" alt="Foto Survei" loading="lazy">`).join('') +
+          `</div>`;
+      }
+    }
+
+    // Render semua pertanyaan lengkap (Alias)
+    const skipKeys = new Set(['galeri_html', 'path_foto', 'foto_1', 'foto_2', 'foto_3', 'jml_foto', 'fid', 'objectid']);
+    for (const [pertanyaan, jawaban] of Object.entries(props)) {
+      if (skipKeys.has(pertanyaan.toLowerCase()) || jawaban === "" || jawaban === null) continue;
+      html += `
+        <div class="popup-item">
+          <div class="popup-question">${pertanyaan}</div>
+          <div class="popup-answer">${jawaban}</div>
+        </div>`;
+    }
+
+    html += `</div>`;
+    return html;
+  }
+
+  function renderMarkers(features, zoomToBounds) {
+    clusterGroup.clearLayers();
+    markerLayersMap.clear();
+
+    const geoJsonLayer = L.geoJSON({ type: 'FeatureCollection', features }, {
+      pointToLayer: (feature, latlng) => L.circleMarker(latlng, {
+        radius: 7,
+        fillColor: '#e11d48',
+        color: '#ffffff',
+        weight: 2,
+        opacity: 1,
+        fillOpacity: 0.9
+      }),
+      onEachFeature: (feature, layer) => {
+        layer.bindPopup(() => buildPopupHTML(feature.properties), { maxWidth: 350 });
+        markerLayersMap.set(feature, layer);
+      }
+    });
+
+    clusterGroup.addLayer(geoJsonLayer);
+
+    if (zoomToBounds && features.length > 0) {
+      const bounds = clusterGroup.getBounds();
+      if (bounds.isValid()) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
+    }
+  }
+
+  // 5. Update KPI Cards
+  function updateKPIs(features) {
+    document.getElementById('kpi-total').textContent = features.length.toLocaleString('id-ID');
+
+    let totalFoto = 0;
+    let totalHalal = 0;
+
+    features.forEach(f => {
+      const p = f.properties;
+      if (p.jml_foto) {
+        totalFoto += Number(p.jml_foto) || 0;
+      } else if (p.galeri_html) {
+        totalFoto += (p.galeri_html.match(/<img/g) || []).length;
+      } else if (p.path_foto) {
+        totalFoto += 1;
+      }
+
+      const halal = getPropByKeywords(p, ['sertifikasi halal', 'sertifikasi_halal']).toLowerCase();
+      if (halal.includes('sudah') || halal.includes('tersedia') || halal === 'ya') {
+        totalHalal += 1;
+      }
+    });
+
+    document.getElementById('kpi-foto').textContent = totalFoto.toLocaleString('id-ID');
+    document.getElementById('kpi-halal').textContent = totalHalal.toLocaleString('id-ID');
+  }
+
+  // 6. Render / Update Chart.js
+  function updateCharts(features) {
+    // Hitung per Kota Administrasi (selalu hitung dari allFeatures agar batang kota tetap lengkap untuk diklik)
+    const kotaCounts = {};
+    allFeatures.forEach(f => {
+      const k = getPropByKeywords(f.properties, ['kota administrasi', 'kota_admin']) || 'Tidak Tercatat';
+      kotaCounts[k] = (kotaCounts[k] || 0) + 1;
+    });
+
+    const sortedKota = Object.entries(kotaCounts).sort((a, b) => b[1] - a[1]);
+    const labelsKota = sortedKota.map(x => x[0].replace('Kota Administrasi ', '').replace('Kabupaten Administrasi ', 'Kab. '));
+    const fullNamesKota = sortedKota.map(x => x[0]);
+    const valuesKota = sortedKota.map(x => x[1]);
+
+    const activeKota = document.getElementById('filter-kota').value;
+    const barColors = fullNamesKota.map(name =>
+      (activeKota === 'ALL' || activeKota === name) ? '#e11d48' : '#cbd5e1'
+    );
+
+    if (chartKotaInstance) chartKotaInstance.destroy();
+    chartKotaInstance = new Chart(document.getElementById('chart-kota'), {
+      type: 'bar',
+      data: {
+        labels: labelsKota,
+        datasets: [{
+          label: 'Jumlah Restoran',
+          data: valuesKota,
+          backgroundColor: barColors,
+          borderRadius: 5
+        }]
+      },
+      options: {
+        indexAxis: 'y',
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { size: 11 } } },
+          y: { grid: { display: false }, ticks: { font: { size: 11, weight: '600' } } }
+        },
+        onClick: (evt, elements) => {
+          if (elements.length > 0) {
+            const idx = elements[0].index;
+            const clickedKota = fullNamesKota[idx];
+            const selectKota = document.getElementById('filter-kota');
+            selectKota.value = (selectKota.value === clickedKota) ? 'ALL' : clickedKota;
+            applyFilters(true);
+          }
+        }
+      }
+    });
+
+    // Hitung Klasifikasi Restoran dari features terfilter
+    const kelasCounts = {};
+    features.forEach(f => {
+      const kl = getPropByKeywords(f.properties, ['klasifikasi restoran', 'klasifikasi_restoran']) || 'Lainnya';
+      kelasCounts[kl] = (kelasCounts[kl] || 0) + 1;
+    });
+
+    if (chartKelasInstance) chartKelasInstance.destroy();
+    chartKelasInstance = new Chart(document.getElementById('chart-kelas'), {
+      type: 'doughnut',
+      data: {
+        labels: Object.keys(kelasCounts),
+        datasets: [{
+          data: Object.values(kelasCounts),
+          backgroundColor: ['#0f172a', '#e11d48', '#f59e0b', '#10b981', '#6366f1'],
+          borderWidth: 2,
+          borderColor: '#ffffff'
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { position: 'right', labels: { boxWidth: 12, font: { size: 11 } } }
+        }
+      }
+    });
+  }
+
+  // 7. Live Search Restoran
+  const searchInput = document.getElementById('search-input');
+  const searchResults = document.getElementById('search-results');
+
+  searchInput.addEventListener('input', () => {
+    const q = searchInput.value.trim().toLowerCase();
+    searchResults.innerHTML = '';
+    if (q.length < 2) {
+      searchResults.style.display = 'none';
+      return;
+    }
+
+    const matches = allFeatures.filter(f => {
+      const nama = getPropByKeywords(f.properties, ['nama usaha', 'merek', 'nama_usaha']).toLowerCase();
+      const pt = getPropByKeywords(f.properties, ['nama pelaku usaha', 'perusahaan']).toLowerCase();
+      const alamat = getPropByKeywords(f.properties, ['alamat']).toLowerCase();
+      return nama.includes(q) || pt.includes(q) || alamat.includes(q);
+    }).slice(0, 12);
+
+    if (matches.length === 0) {
+      searchResults.innerHTML = '<div class="search-item"><span>Tidak ditemukan hasil cocok</span></div>';
+    } else {
+      matches.forEach(feat => {
+        const nama = getPropByKeywords(feat.properties, ['nama usaha', 'merek', 'nama_usaha']) || 'Tanpa Nama';
+        const alamat = getPropByKeywords(feat.properties, ['alamat']);
+        const div = document.createElement('div');
+        div.className = 'search-item';
+        div.innerHTML = `<strong>${nama}</strong><span>${alamat}</span>`;
+        div.onclick = () => {
+          searchResults.style.display = 'none';
+          searchInput.value = nama;
+          // Reset filter jika titik sedang tersembunyi oleh filter
+          if (!filteredFeatures.includes(feat)) {
+            document.getElementById('filter-kota').value = 'ALL';
+            document.getElementById('filter-kelas').value = 'ALL';
+            applyFilters(false);
+          }
+          const [lng, lat] = feat.geometry.coordinates;
+          map.flyTo([lat, lng], 18, { duration: 1.2 });
+          setTimeout(() => {
+            const targetLayer = markerLayersMap.get(feat);
+            if (targetLayer) {
+              clusterGroup.zoomToShowLayer(targetLayer, () => targetLayer.openPopup());
+            }
+          }, 1250);
+        };
+        searchResults.appendChild(div);
+      });
+    }
+    searchResults.style.display = 'block';
+  });
+
+  document.addEventListener('click', e => {
+    if (!e.target.closest('.control-group')) searchResults.style.display = 'none';
+  });
+
+  // Event Listeners Filter & Tombol
+  document.getElementById('filter-kota').addEventListener('change', () => applyFilters(true));
+  document.getElementById('filter-kelas').addEventListener('change', () => applyFilters(true));
+
+  document.getElementById('btn-reset').addEventListener('click', () => {
+    document.getElementById('filter-kota').value = 'ALL';
+    document.getElementById('filter-kelas').value = 'ALL';
+    searchInput.value = '';
+    applyFilters(true);
+  });
+
+  // 8. Export CSV sesuai filter aktif
+  document.getElementById('btn-export').addEventListener('click', () => {
+    if (filteredFeatures.length === 0) return;
+    const skipKeys = new Set(['galeri_html']);
+    const headers = Object.keys(filteredFeatures[0].properties).filter(k => !skipKeys.has(k));
+    const csvRows = [
+      ['Longitude', 'Latitude', ...headers].map(h => `"${h.replace(/"/g, '""')}"`).join(',')
+    ];
+
+    filteredFeatures.forEach(f => {
+      const [lng, lat] = f.geometry.coordinates;
+      const vals = headers.map(h => {
+        const v = f.properties[h] ?? '';
+        return `"${String(v).replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`;
+      });
+      csvRows.push([lng, lat, ...vals].join(','));
+    });
+
+    const blob = new Blob(["\uFEFF" + csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `data_survey_restoran_dki_${new Date().toISOString().slice(0,10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+</script>
+
+</body>
+</html>
